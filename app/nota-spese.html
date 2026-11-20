@@ -147,6 +147,19 @@ select.pill option{color:var(--ink);background:var(--surface)}
 .tbl tfoot td{font-weight:600;border-bottom:0;background:var(--bg)}
 .tbl tr.zero td{color:var(--bad)}
 .rep-text{width:100%;min-height:170px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-family:var(--f-mono);font-size:.8rem;line-height:1.5;resize:vertical}
+.ut{margin-top:20px}
+.ut-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.ut-sum>div{background:var(--surface);padding:12px 16px;display:flex;flex-direction:column;gap:4px}
+.ut-sum .v{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:1.05rem;font-weight:600}
+.ut-sum .due .v{color:var(--warn)}
+@media (max-width:720px){.ut-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ut-body{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.ut-body .tbl td input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-align:middle}
+.ut-body .tbl tr.q td{background:var(--sunk);font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.ut-body .tbl tr.click{cursor:pointer}
+.ut-note{font-size:.8rem;color:var(--muted);margin:0}
+.chk{display:flex;gap:8px;align-items:center;font-weight:500}
+.chk input{width:18px;height:18px;accent-color:var(--accent)}
 .rep-h3{font-family:var(--f-display);font-size:1rem;margin:0}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:30;font-size:.9rem;max-width:calc(100% - 32px)}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}
@@ -187,6 +200,7 @@ select.pill option{color:var(--ink);background:var(--surface)}
     <button class="btn primary" id="b-photo">📷 Fotografa scontrino</button>
     <button class="btn" id="b-file">Carica foto o PDF</button>
     <button class="btn" id="b-manual">+ Spesa manuale</button>
+    <button class="btn" id="b-scan" hidden>✉︎ Controlla la posta ora</button>
     <span class="hint" id="cap-hint">Claude legge data, fornitore, importo e IVA dalla foto.</span>
     <input type="file" id="in-photo" class="hidden-input" accept="image/*" capture="environment" tabindex="-1">
     <input type="file" id="in-file" class="hidden-input" accept="image/*,application/pdf" tabindex="-1">
@@ -232,6 +246,26 @@ select.pill option{color:var(--ink);background:var(--surface)}
       <div class="notes" id="notes"></div>
     </aside>
   </div>
+
+  <section class="panel ut" aria-labelledby="h-ut">
+    <div class="panel-h">
+      <div><span class="eyebrow">Via Tasso 50 · comodato dal 1/9/2026</span><h2 id="h-ut" style="margin:2px 0 0">Utenze casa · quota studio 20%</h2></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select id="ut-year" aria-label="Anno"></select>
+        <button class="btn small" id="ut-csv" type="button">Registro CSV</button>
+      </div>
+    </div>
+    <div class="ut-sum">
+      <div><span class="eyebrow">Bollette dell'anno</span><span class="v" id="ut-tot">—</span></div>
+      <div><span class="eyebrow">Quota studio (deducibile)</span><span class="v" id="ut-quota">—</span></div>
+      <div><span class="eyebrow">Già rimborsato a Susanna</span><span class="v" id="ut-paid">—</span></div>
+      <div class="due"><span class="eyebrow">Da rimborsare</span><span class="v" id="ut-due">—</span></div>
+    </div>
+    <div class="ut-body">
+      <div class="tbl-wrap"><table class="tbl" id="ut-tbl"></table></div>
+      <p class="ut-note">Art. 4 del contratto: 20% di luce, gas, acqua, internet/telefonia fissa e spese condominiali ordinarie, da rimborsare entro 15 giorni dalla bolletta; registro aggiornato almeno ogni trimestre. Per bollette a cavallo del 1/9/2026 conta solo la parte di periodo successiva (pro rata giorni). Spunta “Rimborsato” quando fai il bonifico a Susanna: senza pagamento tracciato la quota è difficilmente deducibile. Da confermare col commercialista.</p>
+    </div>
+  </section>
 </div>
 
 <div class="scrim" id="scrim" hidden></div>
@@ -265,6 +299,11 @@ select.pill option{color:var(--ink);background:var(--surface)}
         <select id="f-tipo"><option value="scontrino">Scontrino</option><option value="fattura">Fattura</option><option value="ricevuta">Ricevuta</option><option value="nessuno">Nessuno</option></select></div>
       <div class="fld"><label for="f-st">Stato</label>
         <select id="f-st"><option value="da_verificare">Da verificare</option><option value="registrata">Registrata</option><option value="inviata">Inviata al commercialista</option></select></div>
+    </div>
+    <div class="fld"><label class="chk"><input type="checkbox" id="f-ut"> Utenza casa Via Tasso (comodato 20%)</label></div>
+    <div class="grid2" id="ut-per" hidden>
+      <div class="fld"><label for="f-pdal">Periodo dal</label><input type="date" id="f-pdal"></div>
+      <div class="fld"><label for="f-pal">Periodo al</label><input type="date" id="f-pal"></div>
     </div>
     <div class="fld"><label for="f-note">Note</label><textarea id="f-note" placeholder="Cliente, progetto, partecipanti al pranzo…"></textarea></div>
     <div class="fld" id="d-email" hidden></div>
@@ -325,7 +364,18 @@ select.pill option{color:var(--ink);background:var(--surface)}
   // ALER e Federcasa sono rimborsi spese: niente deducibilità.
   const NODED = ['aler','federcasa'];
   const hasDed = s => !NODED.includes(s.intestatario);
-  const dedOf = s => hasDed(s) ? (+s.totale||0) * ((s.deducibile ?? catOf(s.categoria).ded)/100) : 0;
+  // ---------- comodato Via Tasso: quota 20% dal 1/9/2026, pro rata giorni ----------
+  const COMODATO = {dal:'2026-09-01', quota:20};
+  const dayN = d => Math.round(Date.parse(d + 'T12:00Z') / 864e5);
+  function utShare(s){ // frazione del periodo coperta dal comodato
+    const a = s.periodoDal, b = s.periodoAl;
+    if (!a || !b || b < a) return (s.data || '') >= COMODATO.dal ? 1 : 0;
+    const tot = dayN(b) - dayN(a) + 1, start = Math.max(dayN(a), dayN(COMODATO.dal));
+    return Math.max(0, dayN(b) - start + 1) / tot;
+  }
+  const utDedPct = s => Math.round(COMODATO.quota * utShare(s) * 100) / 100;
+  const utQuota = s => Math.round((+s.totale||0) * utDedPct(s)) / 100;
+  const dedOf = s => !hasDed(s) ? 0 : s.utenzaCasa ? utQuota(s) : (+s.totale||0) * ((s.deducibile ?? catOf(s.categoria).ded)/100);
   const dedView = () => !NODED.includes($('int-sel').value);
   const STATI = {da_verificare:'Da verificare', registrata:'Registrata', inviata:'Inviata'};
   const catOf = id => CATS.find(c => c.id === id) || CATS[CATS.length-1];
@@ -337,7 +387,9 @@ select.pill option{color:var(--ink);background:var(--surface)}
   const today = () => new Date().toISOString().slice(0,10);
   const ym = d => (d||'').slice(0,7);
 
-  let db = null, assets = null, sample = null, downloads = null;
+  let db = null, assets = null, sample = null, downloads = null, mcp = null;
+  // Scansione Gmail a richiesta: avvia subito l'attività programmata del lunedì.
+  const SCAN_TRIGGER = 'trig_01LZPdcwrR8m2UX5QBEANRcx';
   let spese = [], note = [], loaded = false;
   let period = ym(today());
   let editing = null;      // id of doc being edited, or null
@@ -399,7 +451,67 @@ select.pill option{color:var(--ink);background:var(--surface)}
     $('b-reopen').textContent = 'Riapri il mese';
     if (!$('report').hidden) renderReport();
     renderNotes();
+    renderUtenze();
   }
+
+  // ---------- utenze casa ----------
+  let utYear = null;
+  const utRows = () => spese.filter(s => s.utenzaCasa && (s.intestatario || 'piva') === 'piva' && ((s.periodoAl || s.data || '').slice(0,4) === utYear))
+    .sort((a,b) => (a.periodoAl || a.data || '').localeCompare(b.periodoAl || b.data || ''));
+  const qOf = s => 'T' + (Math.floor((+(s.periodoAl || s.data).slice(5,7) - 1) / 3) + 1);
+  const dIt = d => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'2-digit'}) : '—';
+  function renderUtenze(){
+    const ys = [...new Set(spese.filter(s => s.utenzaCasa).map(s => (s.periodoAl || s.data || '').slice(0,4)).filter(Boolean))];
+    const cy = today().slice(0,4); if (!ys.includes(cy)) ys.push(cy); ys.sort().reverse();
+    if (!utYear || !ys.includes(utYear)) utYear = (period.match(/^\d{4}/) || ys)[0];
+    if (!ys.includes(utYear)) utYear = ys[0];
+    const ysel = $('ut-year'); ysel.innerHTML = ''; ys.forEach(y => ysel.add(new Option(y, y))); ysel.value = utYear;
+    const rows = utRows(), tbl = $('ut-tbl'); tbl.innerHTML = '';
+    const tot = rows.reduce((a,s) => a + (+s.totale||0), 0), quota = rows.reduce((a,s) => a + utQuota(s), 0);
+    const paid = rows.filter(s => s.rimborsatoIl).reduce((a,s) => a + utQuota(s), 0);
+    $('ut-tot').textContent = loaded ? fmt(tot) : '—'; $('ut-quota').textContent = loaded ? fmt(quota) : '—';
+    $('ut-paid').textContent = loaded ? fmt(paid) : '—'; $('ut-due').textContent = loaded ? fmt(quota - paid) : '—';
+    if (!loaded) return;
+    if (!rows.length) { const r = tbl.insertRow(); const c = r.insertCell(); c.className = 'w'; c.textContent = 'Nessuna utenza registrata per il ' + utYear + '. Apri una spesa e spunta “Utenza casa Via Tasso”.'; return; }
+    const th = tbl.createTHead().insertRow();
+    [['Fornitore'],['Periodo'],['Bolletta','n'],['Quota %','n'],['Quota €','n'],['Rimborsato']].forEach(([h,c]) => { const e = document.createElement('th'); e.textContent = h; if (c) e.className = c; th.append(e); });
+    const body = tbl.createTBody(); let lastQ = null;
+    rows.forEach(s => {
+      const q = qOf(s);
+      if (q !== lastQ) { const qr = body.insertRow(); qr.className = 'q'; const c = qr.insertCell(); c.colSpan = 6;
+        const qs = rows.filter(x => qOf(x) === q); c.textContent = q + ' ' + utYear + ' · quota ' + fmt(qs.reduce((a,x) => a + utQuota(x), 0)); lastQ = q; }
+      const r = body.insertRow(); r.className = 'click';
+      const c1 = r.insertCell(); c1.className = 'w'; c1.textContent = s.fornitore + (s.descrizione ? ' · ' + s.descrizione : '');
+      r.insertCell().textContent = s.periodoDal ? dIt(s.periodoDal) + ' – ' + dIt(s.periodoAl) : 'doc. ' + dIt(s.data);
+      const n = (v) => { const c = r.insertCell(); c.className = 'n'; c.textContent = v; };
+      n(fmt(s.totale)); n(numStr(utDedPct(s)) + '%'); n(fmt(utQuota(s)));
+      const cc = r.insertCell(); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!s.rimborsatoIl;
+      cb.setAttribute('aria-label', 'Rimborsato a Susanna');
+      cb.addEventListener('click', e => e.stopPropagation());
+      cb.addEventListener('change', () => quickSave(s, {rimborsatoIl: cb.checked ? today() : null}, cb.checked ? 'Segnato come rimborsato' : 'Rimborso tolto'));
+      const sp = document.createElement('span'); sp.style.cssText = 'margin-left:6px;font-size:.78rem;color:var(--muted)'; sp.textContent = s.rimborsatoIl ? dIt(s.rimborsatoIl) : '';
+      cc.append(cb, sp);
+      r.addEventListener('click', () => openDrawer(s));
+    });
+    const f = tbl.createTFoot().insertRow();
+    ['Totale ' + utYear, '', fmt(tot), '', fmt(quota), ''].forEach((v,i) => { const c = f.insertCell(); c.textContent = v; if (i === 2 || i === 4) c.className = 'n'; });
+  }
+  $('ut-year').addEventListener('change', e => { utYear = e.target.value; renderUtenze(); });
+  $('ut-csv').addEventListener('click', async () => {
+    const rows = utRows(); if (!rows.length) { toast('Nessuna utenza nel ' + utYear); return; }
+    if (!downloads) { toast('Download non disponibile in questa vista'); return; }
+    const q = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; };
+    const n = v => (Number(v)||0).toFixed(2).replace('.',',');
+    const lines = ['Trimestre;Fornitore;Descrizione;Data documento;Periodo dal;Periodo al;Totale bolletta;Quota %;Quota studio €;Rimborsato il;Link email'];
+    rows.forEach(s => lines.push([qOf(s), s.fornitore, s.descrizione, s.data, s.periodoDal, s.periodoAl, n(s.totale), n(utDedPct(s)), n(utQuota(s)), s.rimborsatoIl || '', s.emailLink || ''].map(q).join(';')));
+    const tq = rows.reduce((a,s) => a + utQuota(s), 0), pd = rows.filter(s => s.rimborsatoIl).reduce((a,s) => a + utQuota(s), 0);
+    lines.push(['','TOTALE','','','','',n(rows.reduce((a,s)=>a+(+s.totale||0),0)),'',n(tq),'',''].map(q).join(';'));
+    lines.push(['','Rimborsato','','','','','','',n(pd),'',''].map(q).join(';'));
+    lines.push(['','Da rimborsare','','','','','','',n(tq-pd),'',''].map(q).join(';'));
+    const name = 'registro-comodato-via-tasso-' + utYear + '.csv';
+    try { await downloads.save({filename:name, data:new Blob(['\ufeff' + lines.join('\r\n')],{type:'text/csv'})}); toast('Registro pronto: ' + name); }
+    catch (e) { if (e?.code !== 'declined') toast('Esportazione non riuscita: ' + (e?.message || e?.code)); }
+  });
   function emptyEl(t, s){ const d = document.createElement('div'); d.className = 'empty'; const b = document.createElement('b'); b.textContent = t; const sp = document.createElement('span'); sp.textContent = s; d.append(b, sp); return d; }
   function pill(cls, text){ const p = document.createElement('span'); p.className = 'pill ' + cls; p.textContent = text; return p; }
   // Etichette modificabili direttamente dall'elenco, senza aprire la scheda.
@@ -504,6 +616,8 @@ select.pill option{color:var(--ink);background:var(--surface)}
     $('f-tipo').value = s?.tipo || 'scontrino';
     $('f-st').value = s?.stato || 'da_verificare';
     $('f-note').value = s?.note || '';
+    $('f-ut').checked = !!s?.utenzaCasa; $('f-pdal').value = s?.periodoDal || ''; $('f-pal').value = s?.periodoAl || '';
+    $('ut-per').hidden = !$('f-ut').checked;
     const em = $('d-email'); em.innerHTML = '';
     if (draftEmail) { const a = document.createElement('a'); a.href = draftEmail.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Apri l’email in Gmail' + (draftEmail.oggetto ? ' — ' + draftEmail.oggetto : ''); em.append(a); em.hidden = false; } else em.hidden = true;
     $('d-del').hidden = !s; $('d-del').textContent = 'Elimina'; $('d-del').dataset.armed = '';
@@ -514,6 +628,7 @@ select.pill option{color:var(--ink);background:var(--surface)}
   function closeDrawer(){ $('scrim').hidden = true; $('drawer').hidden = true; editing = null; draftRicevuta = null; draftEmail = null; }
   $('f-cat').addEventListener('change', () => { $('f-ded').value = catOf($('f-cat').value).ded; });
   $('f-int').addEventListener('change', () => { $('fld-ded').hidden = NODED.includes($('f-int').value); });
+  $('f-ut').addEventListener('change', () => { $('ut-per').hidden = !$('f-ut').checked; if ($('f-ut').checked) { $('f-int').value = 'piva'; $('fld-ded').hidden = false; } });
   $('d-x').addEventListener('click', closeDrawer); $('d-cancel').addEventListener('click', closeDrawer); $('scrim').addEventListener('click', closeDrawer);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('drawer').hidden) closeDrawer(); });
 
@@ -524,12 +639,16 @@ select.pill option{color:var(--ink);background:var(--surface)}
     const rec = {
       data: $('f-data').value || today(), intestatario: $('f-int').value, categoria: $('f-cat').value, fornitore,
       descrizione: $('f-descr').value.trim(), totale, iva: parseNum($('f-iva').value),
-      metodo: $('f-met').value, deducibile: Math.max(0, Math.min(100, parseInt($('f-ded').value,10) || 0)),
+      metodo: $('f-met').value, deducibile: Math.max(0, Math.min(100, parseNum($('f-ded').value) || 0)),
       tipo: $('f-tipo').value, stato: $('f-st').value, note: $('f-note').value.trim(),
       ricevutaId: draftRicevuta?.id || null, ricevutaUrl: draftRicevuta?.url || null,
       ricevutaTipo: draftRicevuta?.type || null, ricevutaNome: draftRicevuta?.name || null,
       updatedAt: new Date().toISOString(),
     };
+    if ($('f-ut').checked) {
+      Object.assign(rec, {utenzaCasa: true, periodoDal: $('f-pdal').value || null, periodoAl: $('f-pal').value || null, intestatario: 'piva'});
+      rec.deducibile = utDedPct(rec);
+    } else if (editing && spese.find(x => x.id === editing)?.utenzaCasa) rec.utenzaCasa = false;
     $('d-save').disabled = true;
     try {
       if (editing) await db.collection('spese').doc(editing).update(rec);
@@ -828,6 +947,22 @@ Usa null per i campi che non riesci a leggere. Niente testo fuori dal JSON.`;
     if (!navigator.clipboard) { t.focus(); t.select(); toast('Seleziona e copia il testo evidenziato'); }
   });
 
+  // ---------- scansione posta a richiesta ----------
+  $('b-scan').addEventListener('click', async () => {
+    const b = $('b-scan');
+    let last = 0; try { last = +localStorage.getItem('nsp-scan') || 0; } catch {}
+    if (Date.now() - last < 10 * 60 * 1000) { toast('Scansione già avviata da poco: le spese compaiono qui appena finisce.'); return; }
+    b.disabled = true; b.innerHTML = '<span class="spin"></span> Avvio la scansione…';
+    try {
+      await mcp.callTool('Claude Code Remote', 'fire_trigger', {trigger_id: SCAN_TRIGGER, text: "Avviata a mano dall'app Nota spese: controlla subito gli ultimi 8 giorni."});
+      try { localStorage.setItem('nsp-scan', String(Date.now())); } catch {}
+      toast('Scansione avviata: le nuove spese compaiono qui tra qualche minuto, con una notifica sul telefono.');
+    } catch (e) {
+      const why = {not_granted: 'serve il tuo permesso per usare il connettore', consent_required: 'serve il tuo permesso per usare il connettore', server_not_connected: 'il connettore Claude Code Remote non è collegato', needs_reauth: 'ricollega il connettore Claude Code Remote', rate_limited: 'troppe richieste, riprova tra poco'}[e?.code];
+      toast('Scansione non avviata: ' + (why || e?.message || e?.code || 'errore'));
+    } finally { b.disabled = false; b.textContent = '✉︎ Controlla la posta ora'; }
+  });
+
   // ---------- misc ----------
   function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
   let tt; function toast(t){ const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 3200); }
@@ -844,7 +979,8 @@ Usa null per i campi che non riesci a leggere. Niente testo fuori dal JSON.`;
   // ---------- capabilities ----------
   async function boot(){
     const use = n => (window.claude && window.claude.use) ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
-    [db, assets, sample, downloads] = await Promise.all([use('db'), use('assets'), use('sample'), use('downloads')]);
+    [db, assets, sample, downloads, mcp] = await Promise.all([use('db'), use('assets'), use('sample'), use('downloads'), use('mcp')]);
+    if (mcp) $('b-scan').hidden = false;
     if (!sample) { $('cap-hint').textContent = 'Allega la foto: compili tu i campi (lettura automatica non disponibile qui).'; }
     if (!db) { loaded = true; spese = []; render(); $('list').innerHTML = ''; $('list').append(emptyEl('Archivio non raggiungibile','Apri questa pagina da claude.ai con il tuo account per vedere e salvare le spese.')); return; }
     const timer = setTimeout(() => { if (!loaded) { loaded = true; render(); toast('L’archivio risponde lentamente: riprova tra poco.'); } }, 10000);
