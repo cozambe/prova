@@ -330,7 +330,8 @@ select.pill option{color:var(--ink);background:var(--surface)}
     <div class="tbl-wrap"><table class="tbl" id="r-det"></table></div>
     <h3 class="rep-h3">Testo per l’email</h3>
     <textarea class="rep-text" id="r-text" aria-label="Testo per l’email al commercialista"></textarea>
-    <span class="help" style="font-size:.78rem;color:var(--muted)">Copia il testo nell’email e allega CSV e PDF. Il PDF contiene il riepilogo e, in coda, le foto degli scontrini e le ricevute allegate, numerate come nel dettaglio.</span>
+    <div class="status ok" id="r-draft-ok" hidden></div>
+    <span class="help" style="font-size:.78rem;color:var(--muted)">“Crea bozza in Gmail” prepara l’email con questo testo e CSV e PDF già allegati: la controlli e la invii tu da Gmail. In alternativa copia il testo e allega i file a mano. Il PDF contiene il riepilogo e, in coda, le foto degli scontrini e le ricevute allegate, numerate come nel dettaglio.</span>
   </div>
   <div class="drawer-f">
     <button class="btn" id="r-reopen" type="button" hidden>Riapri il mese</button>
@@ -338,7 +339,8 @@ select.pill option{color:var(--ink);background:var(--surface)}
       <button class="btn" id="r-copy" type="button">Copia testo</button>
       <button class="btn" id="r-csv" type="button">Scarica CSV</button>
       <button class="btn" id="r-pdf" type="button">Scarica PDF</button>
-      <button class="btn primary" id="r-close" type="button">Segna come inviato</button>
+      <button class="btn primary" id="r-draft" type="button" hidden>✉︎ Crea bozza in Gmail</button>
+      <button class="btn" id="r-close" type="button">Segna come inviato</button>
     </div>
   </div>
 </aside>
@@ -878,13 +880,10 @@ Usa null per i campi che non riesci a leggere. Niente testo fuori dal JSON.`;
           const pages = await doc.copyPages(src, src.getPageIndices());
           pages.forEach(p => { doc.addPage(p); stamp(p); });
         } else {
-          let img;
-          if (bytes[0] === 0x89 && bytes[1] === 0x50) img = await doc.embedPng(bytes);
-          else if (bytes[0] === 0xFF && bytes[1] === 0xD8) img = await doc.embedJpg(bytes);
-          else { // altri formati (webp, heic…): passo dal canvas
-            const bmp = await createImageBitmap(new Blob([bytes])); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
-            img = await doc.embedJpg(new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85))).arrayBuffer()));
-          }
+          // Ogni foto passa dal canvas: lato lungo max 1500 px, JPEG 60%, così il PDF resta sotto il limite di Gmail.
+          const bmp = await createImageBitmap(new Blob([bytes])); const kk = Math.min(1, 1500 / Math.max(bmp.width, bmp.height));
+          const c = document.createElement('canvas'); c.width = Math.round(bmp.width * kk); c.height = Math.round(bmp.height * kk); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+          const img = await doc.embedJpg(new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.6))).arrayBuffer()));
           const p = doc.addPage([W, H]); const k2 = Math.min((W - 2*M) / img.width, (H - 2*M - 10) / img.height, 1.5);
           p.drawImage(img, {x: (W - img.width*k2)/2, y: (H - 18 - img.height*k2)/2, width: img.width*k2, height: img.height*k2}); stamp(p);
         }
@@ -907,6 +906,40 @@ Usa null per i campi che non riesci a leggere. Niente testo fuori dal JSON.`;
       await downloads.save({filename: name, data: new Blob([bytes], {type: 'application/pdf'})}); toast('PDF pronto: ' + name);
     } catch (err) { if (err?.code !== 'declined') toast('PDF non riuscito: ' + (err?.message || err?.code || 'errore')); }
     finally { b.disabled = false; b.textContent = label; }
+  });
+
+  // ---------- bozza Gmail con CSV e PDF allegati ----------
+  const fileBase = () => 'nota-spese-' + (period === 'all' ? 'tutte' : period.replace('Y','')) + ($('int-sel').value ? '-' + $('int-sel').value : '');
+  function b64(u8){ let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+  $('r-draft').addEventListener('click', async e => {
+    const b = e.currentTarget, rows = scope();
+    if (!rows.length) { toast('Nessuna spesa in questo periodo'); return; }
+    if (!$('int-sel').value) { toast('Scegli prima un intestatario in alto: la bozza è per un solo destinatario.'); return; }
+    if (!window.PDFLib) { toast('Generatore PDF non caricato: ricarica la pagina'); return; }
+    const lines = $('r-text').value.split('\n');
+    const to = (lines[0] || '').replace(/^A:\s*/, '').split(',').map(x => x.trim()).filter(x => /@/.test(x));
+    const subject = (lines[1] || '').replace(/^Oggetto:\s*/, '').trim();
+    const body = lines.slice(2).join('\n').replace(/^\s+/, '');
+    b.disabled = true; const label = b.textContent; b.innerHTML = '<span class="spin"></span> Preparo la bozza…'; $('r-draft-ok').hidden = true;
+    try {
+      const pdf = await buildPdf(rows), csv = new TextEncoder().encode(csvOf(rows));
+      const attachments = [{filename: fileBase() + '.csv', mimeType: 'text/csv', content: b64(csv)}];
+      const tooBig = pdf.length > 3.2 * 1024 * 1024;
+      if (!tooBig) attachments.push({filename: fileBase() + '.pdf', mimeType: 'application/pdf', content: b64(pdf)});
+      const res = await mcp.callTool('Gmail', 'create_draft', {to, subject, body, attachments});
+      const pl = res.payload || res.structuredContent || {};
+      let url = pl.viewUrl || pl.draft?.viewUrl;
+      if (!url) { const m = (res.content || []).map(c => c.text || '').join(' ').match(/https:\/\/mail\.google\.com\/[^\s"']+/); url = m && m[0]; }
+      const ok = $('r-draft-ok'); ok.innerHTML = '';
+      ok.append(document.createTextNode('Bozza creata in Gmail' + (to.length ? ' per ' + to.join(', ') : ' (destinatario da inserire)') + (tooBig ? ', con il solo CSV: il PDF supera il limite di Gmail, scaricalo e allegalo a mano. ' : ', con CSV e PDF allegati. ')));
+      if (url) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Apri la bozza'; ok.append(a); }
+      else ok.append(document.createTextNode('La trovi tra le Bozze di Gmail.'));
+      ok.append(document.createTextNode(' Dopo l’invio premi “Segna come inviato”.'));
+      ok.hidden = false; toast('Bozza creata in Gmail');
+    } catch (err) {
+      const why = {not_granted: 'serve il tuo permesso per usare Gmail', consent_required: 'serve il tuo permesso per usare Gmail', server_not_connected: 'il connettore Gmail non è collegato', needs_reauth: 'ricollega il connettore Gmail'}[err?.code];
+      toast('Bozza non creata: ' + (why || err?.message || err?.code || 'errore'));
+    } finally { b.disabled = false; b.textContent = label; }
   });
 
   // ---------- report ----------
@@ -958,7 +991,7 @@ Usa null per i campi che non riesci a leggere. Niente testo fuori dal JSON.`;
     if ($('r-close').textContent.indexOf('Conferma') !== 0) $('r-close').textContent = nInv === rows.length && rows.length ? 'Già inviato' : 'Segna come inviato';
     $('r-reopen').hidden = !nInv;
   }
-  function openReport(){ $('r-close').textContent = 'Segna come inviato'; $('r-reopen').textContent = 'Riapri il mese'; renderReport(); $('r-scrim').hidden = false; $('report').hidden = false; }
+  function openReport(){ $('r-draft-ok').hidden = true; $('r-close').textContent = 'Segna come inviato'; $('r-reopen').textContent = 'Riapri il mese'; renderReport(); $('r-scrim').hidden = false; $('report').hidden = false; }
   function closeReport(){ $('r-scrim').hidden = true; $('report').hidden = true; }
   $('b-report').addEventListener('click', openReport);
   $('r-x').addEventListener('click', closeReport); $('r-scrim').addEventListener('click', closeReport);
@@ -1002,7 +1035,7 @@ Usa null per i campi che non riesci a leggere. Niente testo fuori dal JSON.`;
   async function boot(){
     const use = n => (window.claude && window.claude.use) ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
     [db, assets, sample, downloads, mcp] = await Promise.all([use('db'), use('assets'), use('sample'), use('downloads'), use('mcp')]);
-    if (mcp) $('b-scan').hidden = false;
+    if (mcp) { $('b-scan').hidden = false; $('r-draft').hidden = false; }
     if (!sample) { $('cap-hint').textContent = 'Allega la foto: compili tu i campi (lettura automatica non disponibile qui).'; }
     if (!db) { loaded = true; spese = []; render(); $('list').innerHTML = ''; $('list').append(emptyEl('Archivio non raggiungibile','Apri questa pagina da claude.ai con il tuo account per vedere e salvare le spese.')); return; }
     const timer = setTimeout(() => { if (!loaded) { loaded = true; render(); toast('L’archivio risponde lentamente: riprova tra poco.'); } }, 10000);
