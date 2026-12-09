@@ -94,6 +94,9 @@ select.pill:hover{border-color:currentColor}
 select.pill option{color:var(--ink);background:var(--surface)}
 .amt-in{width:96px;padding:5px 8px;border:1px dashed var(--bad);border-radius:6px;background:var(--bad-soft);color:var(--ink);font-family:var(--f-mono);text-align:right;font-size:.88rem}
 .amt-in::placeholder{color:var(--bad)}
+.del{border:1px solid transparent;background:none;color:var(--muted);cursor:pointer;border-radius:99px;padding:2px 8px;font-size:.78rem;font-weight:600;line-height:1.3}
+.del:hover{color:var(--bad);border-color:var(--bad)}
+.del.armed{background:var(--bad);color:var(--surface);border-color:var(--bad)}
 
 .empty{padding:28px 16px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
 .empty b{color:var(--ink)}
@@ -528,6 +531,24 @@ select.pill option{color:var(--ink);background:var(--surface)}
     sel.addEventListener('change', () => { sel.className = 'pill ' + cls(sel.value); onChange(sel.value); });
     return sel;
   }
+  // Eliminazione dalla riga: primo tocco arma, secondo conferma (si disarma dopo 4 secondi).
+  function delBtn(s){
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'del'; x.textContent = '🗑'; x.setAttribute('aria-label', 'Elimina ' + (s.fornitore || 'spesa'));
+    let t;
+    x.addEventListener('keydown', e => e.stopPropagation());
+    x.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (!x.classList.contains('armed')) {
+        x.classList.add('armed'); x.textContent = 'Elimina?';
+        t = setTimeout(() => { x.classList.remove('armed'); x.textContent = '🗑'; }, 4000); return;
+      }
+      clearTimeout(t); x.disabled = true;
+      if (!db) { toast('Archivio non raggiungibile'); return; }
+      try { await db.collection('spese').doc(s.id).delete(); toast('Eliminata: ' + (s.fornitore || 'spesa') + ' · ' + fmt(s.totale)); }
+      catch (err) { x.disabled = false; dbErr(err); }
+    });
+    return x;
+  }
   function rowEl(s){
     const b = document.createElement('div'); b.className = 'row'; b.tabIndex = 0; b.setAttribute('role', 'button');
     const d = document.createElement('span'); d.className = 'd';
@@ -542,6 +563,7 @@ select.pill option{color:var(--ink);background:var(--surface)}
     tags.append(pillSelect(v => v, s.stato || 'da_verificare', STATI, 'Stato', v => quickSave(s, {stato: v}, 'Stato: ' + STATI[v])));
     if (s.fonte === 'email') tags.append(pill('src','da email'));
     if (!s.ricevutaId && !s.emailLink && s.tipo !== 'nessuno') tags.append(pill('noric','senza ricevuta'));
+    tags.append(delBtn(s));
     const amt = document.createElement('span'); amt.className = 'amt';
     if (!(+s.totale) && (s.stato || 'da_verificare') === 'da_verificare') {
       const inp = document.createElement('input'); inp.className = 'amt-in'; inp.inputMode = 'decimal'; inp.placeholder = 'importo €';
