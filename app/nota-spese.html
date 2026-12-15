@@ -165,6 +165,17 @@ select.pill option{color:var(--ink);background:var(--surface)}
 .chk input{width:18px;height:18px;accent-color:var(--accent)}
 .rep-h3{font-family:var(--f-display);font-size:1rem;margin:0}
 .em-body{padding:14px 16px}
+@media (max-width:640px){
+  .em-body .tbl-wrap{overflow:visible}
+  #em-tbl thead{display:none}
+  #em-tbl,#em-tbl tbody,#em-tbl tr,#em-tbl td{display:block;width:100%}
+  #em-tbl tr{padding:10px 12px;border-bottom:1px solid var(--line)}
+  #em-tbl tr:last-child{border-bottom:0}
+  #em-tbl tr.pending{box-shadow:inset 3px 0 0 var(--warn)}
+  #em-tbl td{border:0;padding:2px 0;white-space:normal;min-width:0;box-shadow:none !important}
+  #em-tbl td[data-l]::before{content:attr(data-l) " · ";color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em}
+  #em-tbl td.em-tx{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+}
 .em-body .tbl td input[type=checkbox]{width:18px;height:18px;accent-color:var(--good);vertical-align:middle}
 .em-body .tbl tr.pending td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 .em-body .tbl tr.done td{color:var(--muted)}
@@ -485,15 +496,15 @@ select.pill option{color:var(--ink);background:var(--surface)}
     const body = tbl.createTBody();
     rows.forEach(e => {
       const r = body.insertRow(); r.className = e.trasmessa ? 'done' : 'pending';
-      r.insertCell().textContent = e.periodo ? monthName(e.periodo) : '—';
-      r.insertCell().textContent = INTEST[e.intestatario] || e.intestatario || '—';
+      const c0 = r.insertCell(); c0.textContent = e.periodo ? monthName(e.periodo) : '—'; c0.dataset.l = 'Mese';
+      const c1 = r.insertCell(); c1.textContent = INTEST[e.intestatario] || e.intestatario || '—'; c1.dataset.l = 'Intestatario';
       const c = r.insertCell(); c.className = 'w';
       const t = document.createElement('div'); t.textContent = e.oggetto || 'Nota spese'; c.append(t);
       const sub = document.createElement('div'); sub.style.cssText = 'font-size:.78rem;color:var(--muted)';
       sub.textContent = (e.destinatari || []).join(', ') + (e.nota ? ' · ' + e.nota : ''); c.append(sub);
       if (e.link) { const a = document.createElement('a'); a.href = e.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = e.trasmessa ? 'Apri in Gmail' : 'Apri la bozza'; a.style.fontSize = '.8rem'; c.append(a); }
-      r.insertCell().textContent = dIt(e.preparataIl);
-      const cc = r.insertCell(); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!e.trasmessa; cb.setAttribute('aria-label', 'Email trasmessa');
+      const c3 = r.insertCell(); c3.textContent = dIt(e.preparataIl); c3.dataset.l = 'Preparata';
+      const cc = r.insertCell(); cc.dataset.l = 'Trasmessa'; cc.className = 'em-tx'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!e.trasmessa; cb.setAttribute('aria-label', 'Email trasmessa');
       cb.addEventListener('change', () => {
         if (!db) return;
         const day = today();
