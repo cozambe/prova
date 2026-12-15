@@ -509,7 +509,7 @@ select.pill option{color:var(--ink);background:var(--surface)}
         const d = document.createElement('div'); d.style.cssText = 'font-size:.78rem;margin-top:2px';
         if (e.drivePdfUrl && /^https:\/\//.test(e.drivePdfUrl)) { const a = document.createElement('a'); a.href = e.driveFolderUrl && /^https:\/\//.test(e.driveFolderUrl) ? e.driveFolderUrl : e.drivePdfUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'PDF su Drive' + (e.driveCartella ? ' · ' + e.driveCartella : ''); d.append(a); }
         else if (archiving.has(e.id)) { d.innerHTML = '<span class="spin"></span> Salvo su Drive…'; }
-        else if (canArchive(e)) { const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn'; bt.style.cssText = 'padding:2px 8px;font-size:.75rem'; bt.textContent = 'Salva PDF su Drive'; bt.addEventListener('click', () => archiveToDrive(e)); d.append(bt); }
+        else { const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn'; bt.style.cssText = 'padding:2px 8px;font-size:.75rem'; bt.textContent = 'Salva PDF su Drive'; bt.addEventListener('click', () => archiveToDrive(e)); d.append(bt); }
         cc.append(d);
       }
     });
@@ -531,6 +531,10 @@ select.pill option{color:var(--ink);background:var(--surface)}
   };
   async function archiveToDrive(e){
     if (archiving.has(e.id)) return;
+    if (!canArchive(e)) {
+      toast(!mcp ? 'Qui i connettori non sono disponibili: apri l’app da claude.ai nel browser (o dall’app Claude aggiornata) e riprova.' : !db ? 'Archivio non raggiungibile: ricarica la pagina.' : !window.PDFLib ? 'Generatore PDF non caricato: ricarica la pagina.' : 'Manca il mese di riferimento di questa email.');
+      return;
+    }
     const base = DRIVE[e.intestatario];
     const rows = spese.filter(s => ym(s.data) === e.periodo && (s.intestatario || 'piva') === e.intestatario).sort((a,b)=>(a.data||'').localeCompare(b.data||''));
     if (!rows.length) { toast('Nessuna spesa per ' + monthName(e.periodo) + ': niente da salvare su Drive'); return; }
