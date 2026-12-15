@@ -494,10 +494,63 @@ select.pill option{color:var(--ink);background:var(--surface)}
       if (e.link) { const a = document.createElement('a'); a.href = e.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = e.trasmessa ? 'Apri in Gmail' : 'Apri la bozza'; a.style.fontSize = '.8rem'; c.append(a); }
       r.insertCell().textContent = dIt(e.preparataIl);
       const cc = r.insertCell(); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!e.trasmessa; cb.setAttribute('aria-label', 'Email trasmessa');
-      cb.addEventListener('change', () => { if (!db) return; db.collection('email').doc(e.id).update({trasmessa: cb.checked, trasmessaIl: cb.checked ? today() : null}).then(() => toast(cb.checked ? 'Segnata come trasmessa. Ricorda “Segna come inviato” nel report.' : 'Segnata come non trasmessa')).catch(dbErr); });
+      cb.addEventListener('change', () => {
+        if (!db) return;
+        const day = today();
+        db.collection('email').doc(e.id).update({trasmessa: cb.checked, trasmessaIl: cb.checked ? day : null}).then(() => {
+          toast(cb.checked ? 'Segnata come trasmessa. Ricorda “Segna come inviato” nel report.' : 'Segnata come non trasmessa');
+          if (cb.checked && canArchive(e) && !e.drivePdfUrl) archiveToDrive({...e, trasmessaIl: day});
+        }).catch(dbErr);
+      });
       const sp = document.createElement('span'); sp.style.cssText = 'margin-left:6px;font-size:.78rem;color:var(--muted)'; sp.textContent = e.trasmessa ? dIt(e.trasmessaIl) : 'no';
       cc.append(cb, sp);
+      // copia PDF su Drive (Partita IVA, Farmacia, Edilmontaggi)
+      if (e.trasmessa && DRIVE[e.intestatario]) {
+        const d = document.createElement('div'); d.style.cssText = 'font-size:.78rem;margin-top:2px';
+        if (e.drivePdfUrl && /^https:\/\//.test(e.drivePdfUrl)) { const a = document.createElement('a'); a.href = e.driveFolderUrl && /^https:\/\//.test(e.driveFolderUrl) ? e.driveFolderUrl : e.drivePdfUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'PDF su Drive' + (e.driveCartella ? ' · ' + e.driveCartella : ''); d.append(a); }
+        else if (archiving.has(e.id)) { d.innerHTML = '<span class="spin"></span> Salvo su Drive…'; }
+        else if (canArchive(e)) { const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn'; bt.style.cssText = 'padding:2px 8px;font-size:.75rem'; bt.textContent = 'Salva PDF su Drive'; bt.addEventListener('click', () => archiveToDrive(e)); d.append(bt); }
+        cc.append(d);
+      }
     });
+  }
+
+  // ---------- copia del PDF su Google Drive quando l'email è trasmessa ----------
+  // Cartella base per intestatario; dentro si crea (o si riusa) la sottocartella AAAAMMGG del giorno di trasmissione.
+  const DRIVE = {
+    piva:     {id: '1CcmgYGHp1cxB4vu-KRlx6gf_niiDOptX', path: '000PIVA/Nota spese'},
+    farmacia: {id: '1CMtGTyWL6rHwwkVYkB92d5qKjT2kPQZe', path: '000 - Farmacia Agosti/001-Amministrazione/Nota Spese'},
+    srl:      {id: '1cUSPRFoYkFUur6btztm-2rZT0LxOxUh0', path: '000 - Edilmontaggi Project SRL/001 - Amministrazione/Note Spese Amministratore'}
+  };
+  const archiving = new Set();
+  const canArchive = e => !!(mcp && db && DRIVE[e.intestatario] && /^\d{4}-\d{2}$/.test(e.periodo || '') && window.PDFLib);
+  const payloadOf = res => {
+    let p = res && (res.payload || res.structuredContent);
+    if (!p) { try { p = JSON.parse((res.content || []).map(c => c.text || '').join('')); } catch { p = {}; } }
+    return p || {};
+  };
+  async function archiveToDrive(e){
+    if (archiving.has(e.id)) return;
+    const base = DRIVE[e.intestatario];
+    const rows = spese.filter(s => ym(s.data) === e.periodo && (s.intestatario || 'piva') === e.intestatario).sort((a,b)=>(a.data||'').localeCompare(b.data||''));
+    if (!rows.length) { toast('Nessuna spesa per ' + monthName(e.periodo) + ': niente da salvare su Drive'); return; }
+    archiving.add(e.id); renderEmails();
+    try {
+      const nome = (e.trasmessaIl || today()).replace(/-/g, '');
+      const q = "parentId = '" + base.id + "' and title = '" + nome + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+      const found = payloadOf(await mcp.callTool('Google Drive', 'search_files', {query: q, excludeContentSnippets: true, pageSize: 5}));
+      let folder = (found.files || [])[0];
+      if (!folder) folder = payloadOf(await mcp.callTool('Google Drive', 'create_file', {title: nome, contentMimeType: 'application/vnd.google-apps.folder', parentId: base.id}));
+      if (!folder || !folder.id) throw new Error('cartella non creata');
+      const pdf = await buildPdf(rows, {int: e.intestatario, periodo: e.periodo});
+      const file = payloadOf(await mcp.callTool('Google Drive', 'create_file', {title: 'nota-spese-' + e.periodo + '-' + e.intestatario + '.pdf', contentMimeType: 'application/pdf', disableConversionToGoogleType: true, parentId: folder.id, base64Content: b64(pdf)}));
+      if (!file || !file.id) throw new Error('PDF non caricato');
+      await db.collection('email').doc(e.id).update({driveCartella: base.path + '/' + nome, driveFolderUrl: folder.viewUrl || ('https://drive.google.com/drive/folders/' + folder.id), drivePdfUrl: file.viewUrl || ('https://drive.google.com/file/d/' + file.id + '/view'), driveSalvatoIl: new Date().toISOString()});
+      toast('PDF salvato su Drive in ' + base.path + '/' + nome);
+    } catch (err) {
+      const why = {not_granted: 'serve il tuo permesso per usare Google Drive', consent_required: 'serve il tuo permesso per usare Google Drive', server_not_connected: 'il connettore Google Drive non è collegato', needs_reauth: 'ricollega il connettore Google Drive'}[err?.code];
+      toast('Copia su Drive non riuscita: ' + (why || err?.message || err?.code || 'errore') + '. Riprova con “Salva PDF su Drive”.');
+    } finally { archiving.delete(e.id); renderEmails(); }
   }
 
   // ---------- utenze casa ----------
@@ -844,7 +897,8 @@ Usa null per i campi che non riesci a leggere. Niente testo fuori dal JSON.`;
   $('r-csv').addEventListener('click', () => saveCsv(scope()));
 
   // ---------- PDF: riepilogo + ricevute in coda ----------
-  async function buildPdf(rows){
+  async function buildPdf(rows, opt = {}){
+    const intSel = opt.int ?? $('int-sel').value, perSel = opt.periodo ?? period;
     const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
     const doc = await PDFDocument.create();
     const font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -868,8 +922,8 @@ Usa null per i campi che non riesci a leggere. Niente testo fuori dal JSON.`;
     let k = 0; const attach = rows.map(s => s.ricevutaId ? ++k : null);
 
     newPage();
-    const who = $('int-sel').value ? INTEST[$('int-sel').value] : 'Tutti gli intestatari';
-    const per = period === 'all' ? 'Tutte le spese' : period[0] === 'Y' ? 'Anno ' + period.slice(1) : monthName(period);
+    const who = intSel ? INTEST[intSel] : 'Tutti gli intestatari';
+    const per = perSel === 'all' ? 'Tutte le spese' : perSel[0] === 'Y' ? 'Anno ' + perSel.slice(1) : monthName(perSel);
     text('NOTA SPESE · ' + who.toUpperCase(), M, 9, bold, acc); y -= 26;
     text(per.charAt(0).toUpperCase() + per.slice(1), M, 22, bold); y -= 20;
     text('Ing. Corrado Zambelli · Via Torquato Tasso, 50 – 24121 Bergamo · generato il ' + new Date().toLocaleDateString('it-IT'), M, 9, font, mute); y -= 34;
@@ -882,7 +936,7 @@ Usa null per i campi che non riesci a leggere. Niente testo fuori dal JSON.`;
 
     // riepilogo per categoria
     text('Riepilogo per categoria', M, 12, bold); y -= 18;
-    const showD = dedView();
+    const showD = !NODED.includes(intSel);
     const cx = showD ? {n: 330, t: 420, i: 485, d: W - M} : {n: 380, t: 470, i: W - M, d: W - M};
     text('CATEGORIA', M, 8, bold, mute); right('N.', cx.n, 8, bold, mute); right('TOTALE', cx.t, 8, bold, mute); right('IVA', cx.i, 8, bold, mute); if (showD) right('DEDUCIBILE', cx.d, 8, bold, mute); y -= 14; rule();
     const by = {};
