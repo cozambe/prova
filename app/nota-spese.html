@@ -518,7 +518,7 @@ select.pill option{color:var(--ink);background:var(--surface)}
       // copia PDF su Drive (Partita IVA, Farmacia, Edilmontaggi)
       if (e.trasmessa && DRIVE[e.intestatario]) {
         const d = document.createElement('div'); d.style.cssText = 'font-size:.78rem;margin-top:2px';
-        if (e.drivePdfUrl && /^https:\/\//.test(e.drivePdfUrl)) { const a = document.createElement('a'); a.href = e.driveFolderUrl && /^https:\/\//.test(e.driveFolderUrl) ? e.driveFolderUrl : e.drivePdfUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'PDF su Drive' + (e.driveCartella ? ' · ' + e.driveCartella : ''); d.append(a); }
+        if (e.drivePdfUrl && /^https:\/\//.test(e.drivePdfUrl)) { const a = document.createElement('a'); a.href = e.drivePdfUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'PDF su Drive' + (e.driveCartella ? ' · ' + e.driveCartella : ''); d.append(a); }
         else if (archiving.has(e.id)) { d.innerHTML = '<span class="spin"></span> Salvo su Drive…'; }
         else { const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn'; bt.style.cssText = 'padding:2px 8px;font-size:.75rem'; bt.textContent = 'Salva PDF su Drive'; bt.addEventListener('click', () => archiveToDrive(e)); d.append(bt); }
         cc.append(d);
@@ -527,7 +527,7 @@ select.pill option{color:var(--ink);background:var(--surface)}
   }
 
   // ---------- copia del PDF su Google Drive quando l'email è trasmessa ----------
-  // Cartella base per intestatario; dentro si crea (o si riusa) la sottocartella AAAAMMGG del giorno di trasmissione.
+  // Cartella "Nota spese" per intestatario: il PDF va direttamente lì, col nome che inizia per AAAAMMGG (giorno di trasmissione).
   const DRIVE = {
     piva:     {id: '1CcmgYGHp1cxB4vu-KRlx6gf_niiDOptX', path: '000PIVA/Nota spese'},
     farmacia: {id: '1CMtGTyWL6rHwwkVYkB92d5qKjT2kPQZe', path: '000 - Farmacia Agosti/001-Amministrazione/Nota Spese'},
@@ -551,17 +551,14 @@ select.pill option{color:var(--ink);background:var(--surface)}
     if (!rows.length) { toast('Nessuna spesa per ' + monthName(e.periodo) + ': niente da salvare su Drive'); return; }
     archiving.add(e.id); renderEmails();
     try {
-      const nome = (e.trasmessaIl || today()).replace(/-/g, '');
-      const q = "parentId = '" + base.id + "' and title = '" + nome + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
-      const found = payloadOf(await mcp.callTool('Google Drive', 'search_files', {query: q, excludeContentSnippets: true, pageSize: 5}));
-      let folder = (found.files || [])[0];
-      if (!folder) folder = payloadOf(await mcp.callTool('Google Drive', 'create_file', {title: nome, contentMimeType: 'application/vnd.google-apps.folder', parentId: base.id}));
-      if (!folder || !folder.id) throw new Error('cartella non creata');
+      const data = (e.trasmessaIl || today()).replace(/-/g, '');
+      const extra = /^\d{4}-\d{2}-[a-z]+-(.+)$/.exec(e.id || '');   // es. "-integrazione"
+      const nome = data + ' - nota-spese-' + e.periodo + '-' + e.intestatario + (extra ? '-' + extra[1] : '') + '.pdf';
       const pdf = await buildPdf(rows, {int: e.intestatario, periodo: e.periodo});
-      const file = payloadOf(await mcp.callTool('Google Drive', 'create_file', {title: 'nota-spese-' + e.periodo + '-' + e.intestatario + '.pdf', contentMimeType: 'application/pdf', disableConversionToGoogleType: true, parentId: folder.id, base64Content: b64(pdf)}));
+      const file = payloadOf(await mcp.callTool('Google Drive', 'create_file', {title: nome, contentMimeType: 'application/pdf', disableConversionToGoogleType: true, parentId: base.id, base64Content: b64(pdf)}));
       if (!file || !file.id) throw new Error('PDF non caricato');
-      await db.collection('email').doc(e.id).update({driveCartella: base.path + '/' + nome, driveFolderUrl: folder.viewUrl || ('https://drive.google.com/drive/folders/' + folder.id), drivePdfUrl: file.viewUrl || ('https://drive.google.com/file/d/' + file.id + '/view'), driveSalvatoIl: new Date().toISOString()});
-      toast('PDF salvato su Drive in ' + base.path + '/' + nome);
+      await db.collection('email').doc(e.id).update({driveCartella: base.path, driveFile: nome, driveFolderUrl: 'https://drive.google.com/drive/folders/' + base.id, drivePdfUrl: file.viewUrl || ('https://drive.google.com/file/d/' + file.id + '/view'), driveSalvatoIl: new Date().toISOString()});
+      toast('PDF salvato su Drive in ' + base.path);
     } catch (err) {
       const why = {not_granted: 'serve il tuo permesso per usare Google Drive', consent_required: 'serve il tuo permesso per usare Google Drive', server_not_connected: 'il connettore Google Drive non è collegato', needs_reauth: 'ricollega il connettore Google Drive'}[err?.code];
       toast('Copia su Drive non riuscita: ' + (why || err?.message || err?.code || 'errore') + '. Riprova con “Salva PDF su Drive”.');
