@@ -527,7 +527,7 @@ select.pill option{color:var(--ink);background:var(--surface)}
   }
 
   // ---------- copia del PDF su Google Drive quando l'email è trasmessa ----------
-  // Cartella "Nota spese" per intestatario: il PDF va direttamente lì, col nome che inizia per AAAAMMGG (giorno di trasmissione).
+  // Cartella "Nota spese" per intestatario: il PDF va direttamente lì, con nome AAAAMMGG = ultimo giorno del mese di competenza.
   const DRIVE = {
     piva:     {id: '1CcmgYGHp1cxB4vu-KRlx6gf_niiDOptX', path: '000PIVA/Nota spese'},
     farmacia: {id: '1CMtGTyWL6rHwwkVYkB92d5qKjT2kPQZe', path: '000 - Farmacia Agosti/001-Amministrazione/Nota Spese'},
@@ -551,9 +551,11 @@ select.pill option{color:var(--ink);background:var(--surface)}
     if (!rows.length) { toast('Nessuna spesa per ' + monthName(e.periodo) + ': niente da salvare su Drive'); return; }
     archiving.add(e.id); renderEmails();
     try {
-      const data = (e.trasmessaIl || today()).replace(/-/g, '');
-      const extra = /^\d{4}-\d{2}-[a-z]+-(.+)$/.exec(e.id || '');   // es. "-integrazione"
-      const nome = data + ' - nota-spese-' + e.periodo + '-' + e.intestatario + (extra ? '-' + extra[1] : '') + '.pdf';
+      // Nome = ultimo giorno del mese di competenza, AAAAMMGG (es. novembre 2026 → 20261130.pdf)
+      const [yy, mm] = e.periodo.split('-').map(Number);
+      const data = e.periodo.replace('-', '') + String(new Date(yy, mm, 0).getDate()).padStart(2, '0');
+      const extra = /^\d{4}-\d{2}-[a-z]+-(.+)$/.exec(e.id || '');   // es. "integrazione"
+      const nome = data + (extra ? ' ' + extra[1] : '') + '.pdf';
       const pdf = await buildPdf(rows, {int: e.intestatario, periodo: e.periodo});
       const file = payloadOf(await mcp.callTool('Google Drive', 'create_file', {title: nome, contentMimeType: 'application/pdf', disableConversionToGoogleType: true, parentId: base.id, base64Content: b64(pdf)}));
       if (!file || !file.id) throw new Error('PDF non caricato');
