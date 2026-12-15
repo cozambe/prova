@@ -364,7 +364,7 @@ select.pill option{color:var(--ink);background:var(--surface)}
   ];
   const COMMERCIALISTA = 'mascia@studioagosti.it';
   // Destinatari della nota spese per intestatario; plurale = si dà del voi.
-  const DESTINATARI = {piva: {to: COMMERCIALISTA, voi: false}, federcasa: {to: 'segreteria@federcasalombardia.it, angelo.sala@federcasalombardia.it', voi: true}};
+  const DESTINATARI = {piva: {to: COMMERCIALISTA, voi: false}, federcasa: {to: 'segreteria@federcasalombardia.it, angelo.sala@federcasalombardia.it', voi: true}, farmacia: {to: 'farmaciaterno@gmail.com, ' + COMMERCIALISTA, voi: true}};
   const INTEST = {piva:'Partita IVA', srl:'Edilmontaggi Srl', aler:'ALER', federcasa:'Federcasa Lombardia', farmacia:'Farmacia comunale', personale:'Personale'};
   // ALER e Federcasa sono rimborsi spese: niente deducibilità.
   const NODED = ['aler','federcasa'];
