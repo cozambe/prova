@@ -555,7 +555,8 @@ select.pill option{color:var(--ink);background:var(--surface)}
       const [yy, mm] = e.periodo.split('-').map(Number);
       const data = e.periodo.replace('-', '') + String(new Date(yy, mm, 0).getDate()).padStart(2, '0');
       const extra = /^\d{4}-\d{2}-[a-z]+-(.+)$/.exec(e.id || '');   // es. "integrazione"
-      const nome = data + (extra ? ' ' + extra[1] : '') + '.pdf';
+      const mese = new Date(yy, mm - 1, 1).toLocaleDateString('it-IT', {month: 'long'});
+      const nome = data + ' Nota spese mese di ' + mese + (extra ? ' - ' + extra[1] : '') + '.pdf';
       const pdf = await buildPdf(rows, {int: e.intestatario, periodo: e.periodo});
       const file = payloadOf(await mcp.callTool('Google Drive', 'create_file', {title: nome, contentMimeType: 'application/pdf', disableConversionToGoogleType: true, parentId: base.id, base64Content: b64(pdf)}));
       if (!file || !file.id) throw new Error('PDF non caricato');
